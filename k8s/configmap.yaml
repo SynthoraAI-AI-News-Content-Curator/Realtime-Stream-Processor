@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: stream-processor-config
+  namespace: synthoraai
+data:
+  config.yaml: |
+    service:
+      name: synthoraai-stream-processor
+      port: 8080
+      environment: production
+      log_level: info
+
+    broker:
+      type: redis
+
+    processing:
+      enable_ai_summary: true
+      enable_sentiment: true
+      enable_classification: true
+      enable_deduplication: true
+      worker_pool_size: 20
+      batch_size: 100
+
+    websocket:
+      max_connections: 10000
+      ping_interval: 30s
+
+    graphql:
+      enabled: true
+      playground: false
+      introspection: false
+
+    ratelimit:
+      enabled: true
+      requests: 100
+      window: 1m
+
+    prometheus:
+      enabled: true
+      port: 9090
+      path: /metrics

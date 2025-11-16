@@ -1,0 +1,73 @@
+groups:
+  - name: stream_processor_alerts
+    interval: 30s
+    rules:
+      - alert: HighErrorRate
+        expr: rate(articles_errors_total[5m]) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+          component: stream-processor
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is {{ $value }} errors/sec"
+
+      - alert: ProcessingLatencyHigh
+        expr: histogram_quantile(0.95, rate(articles_processing_duration_seconds_bucket[5m])) > 5
+        for: 10m
+        labels:
+          severity: warning
+          component: stream-processor
+        annotations:
+          summary: "High processing latency"
+          description: "95th percentile latency is {{ $value }}s"
+
+      - alert: AIAPIFailures
+        expr: rate(ai_api_errors_total[5m]) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          component: ai-api
+        annotations:
+          summary: "AI API failures detected"
+          description: "AI API error rate is {{ $value }} errors/sec"
+
+      - alert: WebSocketConnectionsHigh
+        expr: websocket_connections_active > 9000
+        for: 5m
+        labels:
+          severity: warning
+          component: websocket
+        annotations:
+          summary: "High number of WebSocket connections"
+          description: "{{ $value }} active WebSocket connections"
+
+      - alert: ServiceDown
+        expr: up{job="stream-processor"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: stream-processor
+        annotations:
+          summary: "Stream processor is down"
+          description: "Stream processor has been down for more than 1 minute"
+
+      - alert: HighMemoryUsage
+        expr: process_resident_memory_bytes / 1024 / 1024 > 400
+        for: 10m
+        labels:
+          severity: warning
+          component: stream-processor
+        annotations:
+          summary: "High memory usage"
+          description: "Memory usage is {{ $value }}MB"
+
+      - alert: QueueBacklogHigh
+        expr: queue_depth > 10000
+        for: 15m
+        labels:
+          severity: warning
+          component: message-queue
+        annotations:
+          summary: "High queue backlog"
+          description: "Queue depth is {{ $value }} messages"

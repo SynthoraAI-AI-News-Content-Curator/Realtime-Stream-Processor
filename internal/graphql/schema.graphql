@@ -1,0 +1,73 @@
+scalar Time
+
+type Article {
+  id: ID!
+  title: String!
+  content: String!
+  summary: String!
+  url: String!
+  source: String!
+  author: String
+  topics: [String!]!
+  sentiment: Sentiment
+  priority: String!
+  isBreakingNews: Boolean!
+  publishedAt: Time!
+  processedAt: Time!
+  fetchedAt: Time!
+  processingTimeMs: Int!
+}
+
+type Sentiment {
+  score: Float!
+  label: String!
+  confidence: Float!
+  subjectivity: Float!
+}
+
+type Query {
+  """
+  Get a list of articles with optional filtering
+  """
+  articles(
+    limit: Int
+    offset: Int
+    topics: [String!]
+    sources: [String!]
+    priority: String
+    fromDate: Time
+    toDate: Time
+  ): [Article!]!
+
+  """
+  Get a single article by ID
+  """
+  article(id: ID!): Article
+
+  """
+  Get recent articles
+  """
+  recentArticles(limit: Int): [Article!]!
+
+  """
+  Get articles by topic
+  """
+  articlesByTopic(topic: String!, limit: Int): [Article!]!
+}
+
+type Subscription {
+  """
+  Subscribe to new articles
+  """
+  newArticle(topics: [String!], priority: String): Article!
+
+  """
+  Subscribe to breaking news
+  """
+  breakingNews: Article!
+}
+
+schema {
+  query: Query
+  subscription: Subscription
+}

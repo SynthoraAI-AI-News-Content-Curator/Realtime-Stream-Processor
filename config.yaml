@@ -1,0 +1,111 @@
+service:
+  name: synthoraai-stream-processor
+  port: 8080
+  environment: development
+  log_level: info
+
+broker:
+  type: redis
+  redis:
+    url: redis://localhost:6379
+    password: ""
+    db: 0
+    stream: synthoraai-articles
+    consumer_group: stream-processors
+    max_len: 100000
+
+database:
+  mongodb:
+    uri: mongodb://localhost:27017
+    database: synthoraai
+    collection: articles
+    max_pool_size: 100
+    timeout: 10s
+
+ai:
+  provider: google
+  api_key: ${GOOGLE_AI_API_KEY}
+  model: gemini-1.5-pro
+  max_tokens: 500
+  temperature: 0.3
+  timeout: 30s
+  max_retries: 3
+
+websocket:
+  max_connections: 10000
+  read_buffer_size: 1024
+  write_buffer_size: 1024
+  ping_interval: 30s
+  pong_wait: 60s
+  write_wait: 10s
+  max_message_size: 524288
+
+graphql:
+  enabled: true
+  playground: true
+  introspection: true
+  max_complexity: 1000
+  max_depth: 10
+
+sources:
+  poll_interval: 30s
+  max_articles: 100
+  rss:
+    - url: https://www.state.gov/rss-feed/press-releases/feed/
+      name: state.gov
+      poll_interval: 30s
+    - url: https://www.whitehouse.gov/feed/
+      name: whitehouse.gov
+      poll_interval: 30s
+    - url: https://www.congress.gov/rss/
+      name: congress.gov
+      poll_interval: 60s
+  apis: []
+
+processing:
+  enable_ai_summary: true
+  enable_sentiment: true
+  enable_classification: true
+  enable_deduplication: true
+  dedup_threshold: 0.85
+  worker_pool_size: 20
+  batch_size: 100
+  processing_timeout: 10s
+  max_retry_attempts: 3
+  retry_backoff: exponential
+
+security:
+  cors:
+    enabled: true
+    origins:
+      - http://localhost:3000
+      - https://synthoraai.vercel.app
+    methods:
+      - GET
+      - POST
+      - PUT
+      - DELETE
+      - OPTIONS
+    headers:
+      - Content-Type
+      - Authorization
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration: 24h
+
+ratelimit:
+  enabled: true
+  requests: 100
+  window: 1m
+  burst: 20
+
+prometheus:
+  enabled: true
+  port: 9090
+  path: /metrics
+
+jaeger:
+  enabled: false
+  endpoint: http://localhost:14268/api/traces
+  sampler_type: probabilistic
+  sampler_param: 0.1

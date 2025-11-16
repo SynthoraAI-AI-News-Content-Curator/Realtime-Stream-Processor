@@ -1,0 +1,172 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: synthoraai-redis-prod
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: >
+      redis-server
+      --appendonly yes
+      --appendfsync everysec
+      --maxmemory 4gb
+      --maxmemory-policy allkeys-lru
+      --requirepass ${REDIS_PASSWORD}
+    restart: always
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - synthoraai-network
+
+  mongodb:
+    image: mongo:6
+    container_name: synthoraai-mongodb-prod
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_INITDB_DATABASE: synthoraai
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+      - ./scripts/mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    restart: always
+    command: mongod --auth --replSet rs0
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/synthoraai --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - synthoraai-network
+
+  stream-processor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: synthoraai-stream-processor-prod
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+    environment:
+      - SERVICE_NAME=synthoraai-stream-processor
+      - SERVICE_PORT=8080
+      - LOG_LEVEL=info
+      - ENVIRONMENT=production
+      - MESSAGE_BROKER=redis
+      - REDIS_URL=redis://redis:6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - MONGODB_URI=mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongodb:27017
+      - MONGODB_DATABASE=synthoraai
+      - GOOGLE_AI_API_KEY=${GOOGLE_AI_API_KEY}
+      - WORKER_POOL_SIZE=30
+      - PROMETHEUS_ENABLED=true
+      - JAEGER_ENABLED=true
+      - JAEGER_ENDPOINT=http://jaeger:14268/api/traces
+    depends_on:
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    restart: always
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    networks:
+      - synthoraai-network
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: synthoraai-prometheus-prod
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+      - '--web.enable-admin-api'
+    restart: always
+    networks:
+      - synthoraai-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: synthoraai-grafana-prod
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_ROOT_URL=https://monitoring.synthoraai.com
+      - GF_INSTALL_PLUGINS=redis-datasource
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    restart: always
+    networks:
+      - synthoraai-network
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: synthoraai-jaeger-prod
+    ports:
+      - "16686:16686"
+      - "14268:14268"
+    environment:
+      - SPAN_STORAGE_TYPE=elasticsearch
+      - ES_SERVER_URLS=http://elasticsearch:9200
+    restart: always
+    networks:
+      - synthoraai-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: synthoraai-nginx-prod
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./config/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./config/nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - stream-processor
+    restart: always
+    networks:
+      - synthoraai-network
+
+networks:
+  synthoraai-network:
+    driver: bridge
+
+volumes:
+  redis_data:
+    driver: local
+  mongodb_data:
+    driver: local
+  mongodb_config:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
