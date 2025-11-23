@@ -1,0 +1,464 @@
+openapi: 3.0.3
+info:
+  title: Realtime Stream Processor API
+  description: |
+    Production-ready realtime stream processor for AI-powered news content curation.
+
+    ## Features
+    - Real-time article processing with AI summarization
+    - WebSocket support for live updates
+    - GraphQL API for flexible querying
+    - Prometheus metrics and monitoring
+    - JWT authentication
+
+    ## Authentication
+    Most endpoints require Bearer token authentication. Include your JWT token in the Authorization header:
+    ```
+    Authorization: Bearer <your-token>
+    ```
+  version: 1.0.0
+  contact:
+    name: SynthoraAI Support
+    email: support@synthoraai.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.streamprocessor.example.com
+    description: Production server
+  - url: https://staging-api.streamprocessor.example.com
+    description: Staging server
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Health
+    description: Health check endpoints
+  - name: Articles
+    description: Article management endpoints
+  - name: Authentication
+    description: Authentication endpoints
+  - name: WebSocket
+    description: WebSocket streaming endpoints
+  - name: Metrics
+    description: Metrics and monitoring endpoints
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      description: Returns the health status of the service and its dependencies
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Service is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /ready:
+    get:
+      summary: Readiness check
+      description: Returns whether the service is ready to accept traffic
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is ready
+        '503':
+          description: Service is not ready
+
+  /api/v1/articles:
+    get:
+      summary: List articles
+      description: Retrieve a paginated list of processed articles
+      tags:
+        - Articles
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of articles to return
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          description: Number of articles to skip
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+        - name: source
+          in: query
+          description: Filter by source
+          schema:
+            type: string
+        - name: topic
+          in: query
+          description: Filter by topic
+          schema:
+            type: string
+        - name: priority
+          in: query
+          description: Filter by priority
+          schema:
+            type: string
+            enum: [urgent, high, medium, low]
+        - name: breaking
+          in: query
+          description: Filter breaking news only
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: List of articles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticleListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/articles/{id}:
+    get:
+      summary: Get article by ID
+      description: Retrieve a single article by its ID
+      tags:
+        - Articles
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Article ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Article details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Article'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/articles/stream:
+    get:
+      summary: Stream articles
+      description: Server-sent events stream for real-time articles
+      tags:
+        - Articles
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: topics
+          in: query
+          description: Comma-separated list of topics to filter
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /auth/login:
+    post:
+      summary: Login
+      description: Authenticate and receive JWT token
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /auth/refresh:
+    post:
+      summary: Refresh token
+      description: Get a new JWT token using a refresh token
+      tags:
+        - Authentication
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Token refreshed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      description: Metrics endpoint for Prometheus scraping
+      tags:
+        - Metrics
+      responses:
+        '200':
+          description: Metrics in Prometheus format
+          content:
+            text/plain:
+              schema:
+                type: string
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Article:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Article ID
+        title:
+          type: string
+          description: Article title
+        content:
+          type: string
+          description: Article content
+        summary:
+          type: string
+          description: AI-generated summary
+        url:
+          type: string
+          format: uri
+          description: Article URL
+        source:
+          type: string
+          description: Article source
+        author:
+          type: string
+          description: Article author
+        priority:
+          type: string
+          enum: [urgent, high, medium, low]
+          description: Article priority
+        topics:
+          type: array
+          items:
+            type: string
+          description: Article topics
+        sentiment:
+          $ref: '#/components/schemas/Sentiment'
+        isBreakingNews:
+          type: boolean
+          description: Whether this is breaking news
+        publishedAt:
+          type: string
+          format: date-time
+          description: Publication timestamp
+        fetchedAt:
+          type: string
+          format: date-time
+          description: Fetch timestamp
+        processedAt:
+          type: string
+          format: date-time
+          description: Processing timestamp
+        processingTimeMs:
+          type: integer
+          description: Processing time in milliseconds
+      required:
+        - id
+        - title
+        - url
+        - source
+        - publishedAt
+
+    Sentiment:
+      type: object
+      properties:
+        score:
+          type: number
+          format: float
+          minimum: -1
+          maximum: 1
+          description: Sentiment score
+        label:
+          type: string
+          enum: [positive, neutral, negative]
+          description: Sentiment label
+        confidence:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: Confidence score
+        subjectivity:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: Subjectivity score
+
+    ArticleListResponse:
+      type: object
+      properties:
+        articles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Article'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        total:
+          type: integer
+          description: Total number of articles
+
+    Pagination:
+      type: object
+      properties:
+        limit:
+          type: integer
+        offset:
+          type: integer
+        hasMore:
+          type: boolean
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+        version:
+          type: string
+        uptime:
+          type: integer
+          description: Uptime in seconds
+        timestamp:
+          type: string
+          format: date-time
+        dependencies:
+          type: object
+          properties:
+            database:
+              $ref: '#/components/schemas/DependencyHealth'
+            redis:
+              $ref: '#/components/schemas/DependencyHealth'
+            kafka:
+              $ref: '#/components/schemas/DependencyHealth'
+
+    DependencyHealth:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [up, down, degraded]
+        latency:
+          type: integer
+          description: Latency in milliseconds
+        message:
+          type: string
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT access token
+        refreshToken:
+          type: string
+          description: Refresh token
+        expiresIn:
+          type: integer
+          description: Token expiration in seconds
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            email:
+              type: string
+            roles:
+              type: array
+              items:
+                type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+        code:
+          type: string
+          description: Error code
+        details:
+          type: object
+          description: Additional error details
+
+  responses:
+    UnauthorizedError:
+      description: Authentication required or token invalid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    NotFoundError:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+security:
+  - bearerAuth: []

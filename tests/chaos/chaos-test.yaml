@@ -1,0 +1,208 @@
+# Chaos Engineering Tests for Realtime Stream Processor
+# Using Chaos Mesh or LitmusChaos
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chaos-testing
+
+---
+# Pod Failure Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: pod-failure-test
+  namespace: chaos-testing
+spec:
+  action: pod-failure
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: stream-processor
+  duration: "30s"
+  scheduler:
+    cron: "@every 1h"
+
+---
+# Network Delay Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: network-delay-test
+  namespace: chaos-testing
+spec:
+  action: delay
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: stream-processor
+  delay:
+    latency: "100ms"
+    correlation: "50"
+    jitter: "10ms"
+  duration: "2m"
+  scheduler:
+    cron: "@every 2h"
+
+---
+# Network Loss Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: network-loss-test
+  namespace: chaos-testing
+spec:
+  action: loss
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: stream-processor
+  loss:
+    loss: "10"
+    correlation: "25"
+  duration: "1m"
+
+---
+# MongoDB Failure Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: mongodb-failure-test
+  namespace: chaos-testing
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: mongodb
+  duration: "10s"
+
+---
+# Redis Latency Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: redis-stress-test
+  namespace: chaos-testing
+spec:
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: redis
+  stressors:
+    cpu:
+      workers: 2
+      load: 50
+  duration: "3m"
+
+---
+# CPU Stress Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: cpu-stress-test
+  namespace: chaos-testing
+spec:
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: stream-processor
+  stressors:
+    cpu:
+      workers: 4
+      load: 80
+  duration: "5m"
+
+---
+# Memory Stress Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: memory-stress-test
+  namespace: chaos-testing
+spec:
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: stream-processor
+  stressors:
+    memory:
+      workers: 4
+      size: "256MB"
+  duration: "3m"
+
+---
+# DNS Failure Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: dns-failure-test
+  namespace: chaos-testing
+spec:
+  action: partition
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: stream-processor
+  direction: to
+  target:
+    mode: all
+    selector:
+      namespaces:
+        - kube-system
+      labelSelectors:
+        k8s-app: kube-dns
+  duration: "30s"
+
+---
+# Disk I/O Stress Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: IOChaos
+metadata:
+  name: io-stress-test
+  namespace: chaos-testing
+spec:
+  action: latency
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: stream-processor
+  volumePath: /data
+  delay: "100ms"
+  percent: 50
+  duration: "2m"
+
+---
+# Time Skew Test
+apiVersion: chaos-mesh.org/v1alpha1
+kind: TimeChaos
+metadata:
+  name: time-skew-test
+  namespace: chaos-testing
+spec:
+  mode: one
+  selector:
+    namespaces:
+      - stream-processor
+    labelSelectors:
+      app: stream-processor
+  timeOffset: "+30m"
+  duration: "1m"
